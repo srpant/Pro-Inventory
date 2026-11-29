@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
 <meta name="apple-mobile-web-app-title" content="Chef Santosh"/>
-<title>Chef Santosh — Inventory V108.01</title>
+<title>Chef Santosh — Inventory V108.02</title>
 <link rel="manifest" href="manifest.json"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;600;700;900&family=Fugaz+One&display=swap" rel="stylesheet"/>
@@ -179,7 +179,7 @@ td{padding:9px 11px;border-bottom:1px solid #cfc4b0;vertical-align:middle;color:
       <span class="logo-icon">🍽</span>
       <div>
         <div class="logo-title">CHEF SANTOSH</div>
-        <div class="logo-sub">Inventory System &nbsp;·&nbsp; V108.01</div>
+        <div class="logo-sub">Inventory System &nbsp;·&nbsp; V108.02</div>
       </div>
     </div>
     <div class="header-pills">
@@ -591,6 +591,7 @@ function esc(s){ if(s===undefined||s===null) return ""; return String(s).replace
 function $id(id){ return document.getElementById(id); }
 
 let _tt;
+let _lastImportMsg="";
 function toast(msg,type){
   const t=$id("toast");
   t.textContent=msg; t.style.background=type==="err"?"#8b1a1e":"#1e5c3a"; t.style.display="block";
@@ -2655,6 +2656,40 @@ function buildLog(){
   </div>`;
 }
 
+function openClearLogDialog(afterClear){
+    const n=logEntries.length; if(!n) return;
+    const ov=document.createElement("div");
+    ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px";
+    const bs="display:block;width:100%;padding:11px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;margin-top:8px;";
+    ov.innerHTML=`<div style="background:#faf6f0;border-radius:18px;padding:20px;max-width:380px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.25)">
+      <div style="font-weight:800;font-size:15px;color:#1a1208;margin-bottom:6px">Clear all ${n} log entr${n===1?"y":"ies"}?</div>
+      <div style="font-size:12px;color:#6b5c45;margin-bottom:6px">This cannot be undone. Choose what happens to the stock numbers in the database:</div>
+      <button id="lc-keep" style="${bs}border:1.5px solid #6b2fd4;background:#ece6f8;color:#4a1fa0">Clear history, keep stock numbers</button>
+      <button id="lc-sub" style="${bs}border:1.5px solid #c0392b;background:#fff0f0;color:#8b1a1e">Clear history and subtract it from stock</button>
+      <button id="lc-cancel" style="${bs}border:none;background:#e8e0d4;color:#4a3820">Cancel</button>
+    </div>`;
+    ov.addEventListener("click",function(e){
+      const id=e.target.id;
+      if(e.target===ov||id==="lc-cancel"){ ov.remove(); return; }
+      if(id!=="lc-keep"&&id!=="lc-sub") return;
+      if(id==="lc-sub"){
+        logEntries.forEach(en=>{
+          const it=db.find(d=>d.name.toLowerCase()===en.name.toLowerCase()&&
+            (!en.sourceSheet||(d.sourceSheet||"").toLowerCase()===(en.sourceSheet||"").toLowerCase()));
+          if(it) it.cm=Math.max(0,(it.cm||0)-en.amount);
+        });
+      }
+      logEntries=[];
+      S.logEditId=null;
+      invalidateCache();
+      saveData(); updatePills();
+      ov.remove();
+      if(typeof afterClear==="function") afterClear();
+      toast("All log history cleared ✓");
+    });
+  document.body.appendChild(ov);
+}
+
 function wireLog(){
   const grpBtn=$id("log-grp-btn"), rawBtn=$id("log-raw-btn");
   if(grpBtn) grpBtn.addEventListener("click",()=>{ S.logView="grouped"; S.logEditId=null; rebuildLog(); });
@@ -2663,38 +2698,7 @@ function wireLog(){
   const clr=$id("log-clear-btn");
   if(clr&&!clr._wired){
     clr._wired=true;
-    clr.addEventListener("click",()=>{
-      const n=logEntries.length; if(!n) return;
-      const ov=document.createElement("div");
-      ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px";
-      const bs="display:block;width:100%;padding:11px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;margin-top:8px;";
-      ov.innerHTML=`<div style="background:#faf6f0;border-radius:18px;padding:20px;max-width:380px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.25)">
-        <div style="font-weight:800;font-size:15px;color:#1a1208;margin-bottom:6px">Clear all ${n} log entr${n===1?"y":"ies"}?</div>
-        <div style="font-size:12px;color:#6b5c45;margin-bottom:6px">This cannot be undone. Choose what happens to the stock numbers in the database:</div>
-        <button id="lc-keep" style="${bs}border:1.5px solid #6b2fd4;background:#ece6f8;color:#4a1fa0">Clear history, keep stock numbers</button>
-        <button id="lc-sub" style="${bs}border:1.5px solid #c0392b;background:#fff0f0;color:#8b1a1e">Clear history and subtract it from stock</button>
-        <button id="lc-cancel" style="${bs}border:none;background:#e8e0d4;color:#4a3820">Cancel</button>
-      </div>`;
-      ov.addEventListener("click",function(e){
-        const id=e.target.id;
-        if(e.target===ov||id==="lc-cancel"){ ov.remove(); return; }
-        if(id!=="lc-keep"&&id!=="lc-sub") return;
-        if(id==="lc-sub"){
-          logEntries.forEach(en=>{
-            const it=db.find(d=>d.name.toLowerCase()===en.name.toLowerCase()&&
-              (!en.sourceSheet||(d.sourceSheet||"").toLowerCase()===(en.sourceSheet||"").toLowerCase()));
-            if(it) it.cm=Math.max(0,(it.cm||0)-en.amount);
-          });
-        }
-        logEntries=[];
-        S.logEditId=null;
-        invalidateCache();
-        saveData(); updatePills(); rebuildLog();
-        ov.remove();
-        toast("All log history cleared ✓");
-      });
-      document.body.appendChild(ov);
-    });
+    clr.addEventListener("click",()=>openClearLogDialog(()=>rebuildLog()));
   }
 
   // Table delegation — wired once on main-content (survives rebuildLog)
@@ -2775,6 +2779,7 @@ function buildImport(){
       <div class="io-desc">Upload .xlsx / .xls / .csv<br>Columns: Name, SL, Barcode, Section, Unit, Price/Unit, Last Month, Current Month<br>Matching names are merged.</div>
       <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#4a3820;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="imp-replace" style="width:16px;height:16px"/> Replace all existing items with this file</label>
       <label class="upload-btn"><input type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" id="imp-file" style="display:none"/> 📂 Choose File & Import</label>
+      ${_lastImportMsg?`<div id="imp-result" style="margin-top:10px;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.45;font-weight:600;background:${_lastImportMsg.startsWith("⚠")?"#fde8e8":"#e4f3ea"};color:${_lastImportMsg.startsWith("⚠")?"#8b1a1e":"#1e5c3a"}">${esc(_lastImportMsg)}</div>`:""}
     </div>
     <hr class="io-div"/>
     <div class="io-block">
@@ -2805,6 +2810,12 @@ function buildImport(){
         <button class="io-btn" id="reset-defaults-btn" style="background:#fff0f0;border-color:#c0392b;color:#8b1a1e">↺ Reset to Defaults</button>
         <button class="io-btn" id="clear-all-btn" style="background:#fff0f0;border-color:#c0392b;color:#8b1a1e">🗑 Clear All Items</button>
       </div>
+    </div>
+    <hr class="io-div"/>
+    <div class="io-block" style="border:2px solid #c0392b;border-radius:14px;padding:14px;background:#fff6f5">
+      <div class="io-title" style="color:#8b1a1e">⚠️ Danger Zone</div>
+      <div class="io-desc">Permanently deletes every entry in the Log tab in one go. You can choose whether to also subtract the logged amounts from stock.</div>
+      <button class="io-btn" id="danger-clear-log-btn" style="width:100%;background:#c0392b;border-color:#8b1a1e;color:#fff">🗑 Clear All Log Items (${logEntries.length})</button>
     </div>
     <hr class="io-div"/>
     <div class="io-block">
@@ -2931,6 +2942,11 @@ function wireImport(){
   const rf=$id("restore-file"); if(rf) rf.addEventListener("change",doRestore);
   const cm=$id("close-month-btn"); if(cm) cm.addEventListener("click",()=>doCloseMonth(true));
   const nm=$id("new-month-btn");   if(nm) nm.addEventListener("click",()=>doCloseMonth(false));
+  const dcl=$id("danger-clear-log-btn");
+  if(dcl) dcl.addEventListener("click",()=>{
+    if(!logEntries.length){ toast("Log is already empty"); return; }
+    openClearLogDialog(()=>{ $id("main-content").innerHTML=buildImport(); wireImport(); });
+  });
   const rd=$id("reset-defaults-btn");
   if(rd) rd.addEventListener("click",()=>{
     if(!confirm("Reset database to the 146 default CK products?\nYour current items will be replaced. Log entries are NOT deleted.")) return;
@@ -3030,6 +3046,12 @@ function doExport(type){
   XLSX.utils.book_append_sheet(wb,ws,"Log");
   XLSX.writeFile(wb,"chef_santosh_log_"+new Date().toISOString().slice(0,10)+".xlsx");
   toast("Exported ✓");
+}
+
+function _showImportError(msg){
+  _lastImportMsg="⚠️ "+msg;
+  const mc=$id("main-content");
+  if(mc&&$id("imp-file")){ mc.innerHTML=buildImport(); wireImport(); }
 }
 
 function doImport(e){
@@ -3172,7 +3194,7 @@ function doImport(e){
       let added=0, updated=0, skipped=0;
       if(replaceAll){ db=[]; _dbSelectedIds.clear(); S.dbCategory=""; _hiddenCats.clear(); }
       const rows=allRows;
-      if(!rows.length){ toast("File is empty or unreadable","err"); return; }
+      if(!rows.length){ toast("File is empty or unreadable","err"); _showImportError("No products found in this file. It needs a header row with a Name / Product column (SL, Barcode, Section, UOM are optional)."); return; }
 
       rows.forEach(function(row){
         const name=safeStr(row._name);
@@ -3230,26 +3252,31 @@ function doImport(e){
         }
       });
 
+      const msg=(added===0&&updated>0)
+        ?`Import done: all ${updated} products already existed — updated (nothing new to add)${skipped?`, ${skipped} skipped`:""}`
+        :`Import done: ${added} added, ${updated} updated${skipped?`, ${skipped} skipped`:""}`;
+      _lastImportMsg="✓ "+msg+" · "+db.length+" items in the database now";
       saveData();
       updatePills();
       $id("main-content").innerHTML=buildImport();
       wireImport();
-
-      const msg=(added===0&&updated>0)
-        ?`Import done: all ${updated} products already existed — updated (nothing new to add)${skipped?`, ${skipped} skipped`:""}`
-        :`Import done: ${added} added, ${updated} updated${skipped?`, ${skipped} skipped`:""}`;
       toast(msg);
       console.log("Import result:",{added,updated,skipped,totalRows:rows.length,db:db.length});
 
     } catch(err){
       console.error("Import error:",err);
       toast("Import failed: "+err.message,"err");
+      _showImportError("Import failed: "+err.message);
     }
   };
-  reader.onerror=function(){ toast("Could not read file","err"); };
+  reader.onerror=function(){
+    toast("Could not read file","err");
+    _showImportError("Could not read the file ("+((reader.error&&reader.error.name)||"read error")+"). Save the Excel file to the phone's Downloads folder (not a cloud link) and pick it again.");
+  };
+  // Clear the picker only AFTER the file is read — Samsung Internet can lose the file if it is cleared earlier
+  reader.onloadend=function(){ try{ e.target.value=""; }catch(x){} };
   // ArrayBuffer works on all browsers — binary string is deprecated
   reader.readAsArrayBuffer(file);
-  e.target.value=""; // allow re-importing same file
 }
 
 // ═══════════════════════════════════════════════════════
